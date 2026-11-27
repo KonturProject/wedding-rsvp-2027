@@ -122,8 +122,8 @@ function loadGuestRoster(key) {
   const normalized=v=>clean(v).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
   const status=v=>{
     const t=normalized(v);
-    if(['иду','да','подтверждено','подтверждён','подтвержден'].includes(t))return 'Идёт';
-    if(['не иду','нет','отказ','не придёт','не придет','не приглашён','не приглашен'].includes(t))return 'Не идёт';
+    if(['иду','идет','да','подтверждено','подтверждён','подтвержден'].includes(t))return 'Идёт';
+    if(['не иду','не идет','нет','отказ','не придёт','не придет','не приглашён','не приглашен'].includes(t))return 'Не идёт';
     return 'Под вопросом';
   };
   const yes=v=>v===true||['да','ребенок','true','1'].includes(normalized(v));
