@@ -110,3 +110,50 @@ function saveBudget(key,expectedVersion,state) {
     return {version:next,updated:new Date().toISOString(),editor:editor};
   } finally {lock.releaseLock();}
 }
+
+
+/** Read-only import: return guest names and planning fields, never invitation keys or contacts. */
+function loadGuestRoster(key) {
+  identify_(key);
+  const book=SpreadsheetApp.openById(BUDGET_SHEET_ID);
+  const roster=book.getSheetByName('Гости');
+  const rsvp=book.getSheetByName('RSVP_Гости');
+  const clean=v=>String(v==null?'':v).trim();
+  const normalized=v=>clean(v).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+  const status=v=>{
+    const t=normalized(v);
+    if(['иду','да','подтверждено','подтверждён','подтвержден'].includes(t))return 'Идёт';
+    if(['не иду','нет','отказ','не придёт','не придет','не приглашён','не приглашен'].includes(t))return 'Не идёт';
+    return 'Под вопросом';
+  };
+  const yes=v=>v===true||['да','ребенок','true','1'].includes(normalized(v));
+  const rows=[];
+  if(roster && roster.getLastRow()>=6) {
+    const headers=roster.getRange(5,1,1,8).getDisplayValues()[0];
+    if(headers[1]!=='Имя гостя'||headers[3]!=='24.07 · ответ')throw new Error('Изменилась структура листа «Гости».');
+    roster.getRange(6,1,Math.min(roster.getLastRow()-5,1000),8).getValues().forEach((r,i)=>{
+      if(!clean(r[1]))return;
+      rows.push({sourceId:'roster:'+(clean(r[0])||String(i+6)),name:clean(r[1]).slice(0,200),
+        group:clean(r[2]).slice(0,100),status:status(r[3]),child:yes(r[5]),menu:clean(r[6]).slice(0,200),diet:clean(r[7]).slice(0,500)});
+    });
+  }
+  let matched=0,unmatched=0;
+  if(rsvp && rsvp.getLastRow()>=2) {
+    const headers=rsvp.getRange(1,1,1,6).getDisplayValues()[0];
+    if(headers[2]!=='Имя'||headers[5]!=='24.07 Переславль')throw new Error('Изменилась структура RSVP_Гости.');
+    // Read column A and C:F separately; no invitation keys are returned or required.
+    const count=Math.min(rsvp.getLastRow()-1,1000);
+    const entries=rsvp.getRange(2,3,count,4).getValues();
+    const counts=new Map();
+    entries.forEach(r=>{const k=normalized(r[0]);if(k)counts.set(k,(counts.get(k)||0)+1);});
+    entries.forEach(r=>{
+      const name=normalized(r[0]);if(!name)return;
+      const candidates=rows.filter(g=>normalized(g.name)===name);
+      if(candidates.length===1&&counts.get(name)===1){
+        const reply=status(r[3]);
+        if(reply!=='Под вопросом'){candidates[0].status=reply;matched++;}
+      }else unmatched++;
+    });
+  }
+  return {rows,matched,unmatched};
+}
